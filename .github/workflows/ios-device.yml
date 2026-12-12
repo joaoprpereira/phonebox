@@ -1,0 +1,58 @@
+name: ios-device
+
+# Builds the PhoneBox iOS app for a real iPhone (not the simulator) and packs it
+# as an UNSIGNED .ipa. Sideloadly or AltStore signs it with your own Apple ID
+# when you install it. Run it by hand: Actions > ios-device > Run workflow.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate the Xcode project
+        working-directory: ios/PhoneBox
+        run: xcodegen generate
+
+      - name: Build for iPhone without signing
+        working-directory: ios/PhoneBox
+        run: |
+          xcodebuild \
+            -project PhoneBox.xcodeproj \
+            -scheme PhoneBox \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Check the panel files are inside the app
+        working-directory: ios/PhoneBox
+        run: |
+          APP=build/Build/Products/Release-iphoneos/PhoneBox.app
+          test -f "$APP/www/index.html"
+          test -f "$APP/www/main.js"
+          ls "$APP"
+
+      - name: Pack the .ipa
+        working-directory: ios/PhoneBox
+        run: |
+          rm -rf Payload PhoneBox.ipa
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/PhoneBox.app Payload/
+          zip -qry PhoneBox.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phonebox-ios-device
+          path: ios/PhoneBox/PhoneBox.ipa
+          if-no-files-found: error
